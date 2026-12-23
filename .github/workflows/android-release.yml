@@ -1,0 +1,71 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - "android-v*"
+  workflow_dispatch:
+
+jobs:
+  build-and-release:
+    name: Build & Publish FolioReader APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Build release APK
+        working-directory: android/FolioReader
+        run: gradle assembleRelease --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#android-v}"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            APK_NAME="folio-reader-android.apk"
+          else
+            APK_NAME="folio-reader-${VERSION}.apk"
+          fi
+          cp android/FolioReader/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: folio-reader-android-apk
+          path: ${{ env.APK_NAME }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$APK_NAME" \
+            --title "Folio Android ${GITHUB_REF_NAME#android-v} (BOOX Palma Ready)" \
+            --notes "Native Android build of **FolioReader** (Kotlin + Jetpack Compose) with full feature parity to the iOS client plus **BOOX Palma / E-Ink** extras.
+
+          ### Install on BOOX Palma
+          1. Download **\`${APK_NAME}\`** below (Android 8.0+ / \`minSdk 26\`).
+          2. Open it in the Palma's **Files / Storage** app and tap **Install** (allow unknown apps if prompted).
+
+          ### Highlights
+          - Zero-config Tailscale (\`folio\`) & LAN mDNS (\`_folio._tcp.\`) discovery + \`folio://connect?url=...\` deep links
+          - Offline EPUB downloads & two-tier cached covers
+          - Paginated WebView reader with swipe, edge-tap, and **hardware volume-button page turns**
+          - **Instant page turns** (no slide ghosting) & **E-Ink** theme default (*E-Ink / Paper / Sepia / Night*)
+          - Bidirectional KOReader/CrossPoint progress sync with furthest-along conflict protection & offline outbox"
