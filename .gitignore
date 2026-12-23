@@ -28,3 +28,13 @@ xcuserdata/
 DerivedData/
 .swiftpm/
 
+# Android / Gradle
+android/**/.gradle/
+android/**/build/
+android/**/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+
